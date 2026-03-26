@@ -1,0 +1,9 @@
+apiVersion: v2
+name: nginx-app
+description: Simple Nginx app with hostname display, NLB with TLS offloading
+type: application
+version: 1.0.0
+appVersion: "1.27.0"
+maintainers:
+  - name: MBG Solutions
+    url: https://mbg-solutions.ro

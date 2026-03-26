@@ -1,0 +1,125 @@
+# Default values for nginx-app
+replicaCount: 3
+
+image:
+  repository: nginx
+  tag: "1.27-alpine"
+  pullPolicy: IfNotPresent
+
+namespace: nginx-app
+
+domain: www.mbg-solutions.ro
+
+# Google managed certificate name (created by Terraform)
+gcpCertificateName: "stage1-nginx-cert"
+
+# Service configuration
+service:
+  type: LoadBalancer
+  port: 443
+  targetPort: 80
+  # Annotations for Google Network Load Balancer with TLS offloading
+  annotations:
+    cloud.google.com/l4-rbs: "enabled"
+    cloud.google.com/neg: '{"ingress": true}'
+    networking.gke.io/load-balancer-type: "External"
+    # External DNS annotation - auto-creates DNS record
+    external-dns.alpha.kubernetes.io/hostname: "www.mbg-solutions.ro"
+    external-dns.alpha.kubernetes.io/ttl: "300"
+
+# Load Balancer source ranges - Cloudflare + custom IPs
+loadBalancerSourceRanges:
+  # Cloudflare IPv4 ranges
+  - 173.245.48.0/20
+  - 103.21.244.0/22
+  - 103.22.200.0/22
+  - 103.31.4.0/22
+  - 141.101.64.0/18
+  - 108.162.192.0/18
+  - 190.93.240.0/20
+  - 188.114.96.0/20
+  - 197.234.240.0/22
+  - 198.41.128.0/17
+  - 162.158.0.0/15
+  - 104.16.0.0/13
+  - 104.24.0.0/14
+  - 172.64.0.0/13
+  - 131.0.72.0/22
+  # Add your own IPs below
+  # - x.x.x.x/32
+
+# Ingress configuration (NGINX ingress for internal/additional routing)
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    external-dns.alpha.kubernetes.io/hostname: "www.mbg-solutions.ro"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+  hosts:
+    - host: www.mbg-solutions.ro
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: nginx-app-tls
+      hosts:
+        - www.mbg-solutions.ro
+
+# Resource limits
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+# Auto-scaling
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+# Pod disruption budget
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2
+
+# Topology spread for HA
+topologySpreadConstraints:
+  enabled: true
+  maxSkew: 1
+  topologyKey: topology.kubernetes.io/zone
+  whenUnsatisfiable: DoNotSchedule
+
+# Health checks
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+readinessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  initialDelaySeconds: 3
+  periodSeconds: 5
+
+# Security context
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 101
+  fsGroup: 101
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL

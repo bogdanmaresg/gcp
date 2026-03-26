@@ -1,0 +1,10 @@
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: {{ include "nginx-app.fullname" . }}-cert
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "nginx-app.labels" . | nindent 4 }}
+spec:
+  domains:
+    - {{ .Values.domain }}

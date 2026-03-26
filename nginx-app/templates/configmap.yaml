@@ -1,0 +1,152 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nginx-app.fullname" . }}-html
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "nginx-app.labels" . | nindent 4 }}
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>MBG Solutions - Nginx App</title>
+      <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+          background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+          color: #fff;
+          min-height: 100vh;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .container {
+          text-align: center;
+          padding: 3rem;
+          background: rgba(255,255,255,0.05);
+          border-radius: 20px;
+          backdrop-filter: blur(10px);
+          border: 1px solid rgba(255,255,255,0.1);
+          max-width: 600px;
+          width: 90%;
+        }
+        h1 { font-size: 2rem; margin-bottom: 1rem; color: #7dd3fc; }
+        .hostname {
+          font-size: 1.4rem;
+          font-family: 'Courier New', monospace;
+          background: rgba(125, 211, 252, 0.15);
+          padding: 1rem 2rem;
+          border-radius: 10px;
+          margin: 1.5rem 0;
+          border: 1px solid rgba(125, 211, 252, 0.3);
+          word-break: break-all;
+        }
+        .info { color: #94a3b8; font-size: 0.9rem; margin-top: 1rem; }
+        .badge {
+          display: inline-block;
+          background: #22c55e;
+          color: #fff;
+          padding: 0.3rem 0.8rem;
+          border-radius: 20px;
+          font-size: 0.75rem;
+          font-weight: 600;
+          margin-top: 1rem;
+        }
+        .meta { margin-top: 1.5rem; font-size: 0.8rem; color: #64748b; }
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <h1>MBG Solutions</h1>
+        <p>Running on container:</p>
+        <div class="hostname" id="hostname">Loading...</div>
+        <span class="badge">&#x2714; Healthy</span>
+        <div class="info">
+          <p>Domain: {{ .Values.domain }}</p>
+          <p>Replicas: {{ .Values.replicaCount }}</p>
+        </div>
+        <div class="meta">
+          <p>Server Time: <span id="time"></span></p>
+        </div>
+      </div>
+      <script>
+        // Hostname is injected via environment variable into a JS-readable file
+        fetch('/hostname.txt')
+          .then(r => r.text())
+          .then(t => document.getElementById('hostname').textContent = t.trim())
+          .catch(() => document.getElementById('hostname').textContent = 'unknown');
+        setInterval(() => {
+          document.getElementById('time').textContent = new Date().toISOString();
+        }, 1000);
+        document.getElementById('time').textContent = new Date().toISOString();
+      </script>
+    </body>
+    </html>
+  healthz: |
+    OK
+  nginx.conf: |
+    user nginx;
+    worker_processes auto;
+    error_log /tmp/error.log warn;
+    pid /tmp/nginx.pid;
+
+    events {
+      worker_connections 1024;
+    }
+
+    http {
+      include       /etc/nginx/mime.types;
+      default_type  application/octet-stream;
+
+      log_format main '$remote_addr - $remote_user [$time_local] "$request" '
+                      '$status $body_bytes_sent "$http_referer" '
+                      '"$http_user_agent" "$http_x_forwarded_for"';
+
+      access_log /tmp/access.log main;
+
+      sendfile on;
+      tcp_nopush on;
+      keepalive_timeout 65;
+      gzip on;
+
+      # Temp paths for read-only root filesystem
+      client_body_temp_path /tmp/client_body;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+
+      server {
+        listen 80;
+        server_name _;
+
+        root /usr/share/nginx/html;
+        index index.html;
+
+        location / {
+          try_files $uri $uri/ /index.html;
+        }
+
+        location /healthz {
+          access_log off;
+          default_type text/plain;
+          return 200 'OK';
+        }
+
+        location /hostname.txt {
+          default_type text/plain;
+          alias /etc/hostname-info/hostname;
+        }
+
+        # Security headers
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-XSS-Protection "1; mode=block" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Content-Security-Policy "default-src 'self' 'unsafe-inline'" always;
+      }
+    }
